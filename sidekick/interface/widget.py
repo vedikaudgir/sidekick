@@ -1,11 +1,13 @@
-"""Main floating Sidekick desktop widget."""
+"""Right-side assistant panel."""
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QCloseEvent
+from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QGraphicsDropShadowEffect,
+    QApplication,
+    QHBoxLayout,
+    QLabel,
     QMenu,
     QVBoxLayout,
     QWidget,
@@ -17,59 +19,75 @@ from sidekick.interface.components.command_input import CommandInput
 from sidekick.interface.components.execution_monitor import ExecutionMonitor
 from sidekick.interface.components.header import Header
 from sidekick.interface.components.task_controls import TaskControls
+from sidekick.interface.window_manager import ResizeGrip
 
 
 class SidekickWidget(QWidget):
-    """Compact, draggable, always-on-top desktop assistant window."""
+    """Resizable, full-height panel with task controls independent of visibility."""
+
+    hide_requested = Signal()
+    width_requested = Signal(int)
 
     def __init__(
         self,
         controller: TaskController,
         always_on_top: bool = True,
+        global_shortcut: str = "ctrl+shift+space",
     ) -> None:
         super().__init__()
         self._controller = controller
         self._always_on_top = always_on_top
+        self._global_shortcut = global_shortcut
         self.setObjectName("sidekickWindow")
         self.setWindowTitle("Sidekick")
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self._apply_window_flags()
-        self.setFixedSize(460, 620)
+        self.setWindowFlags(self._window_flags())
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setMinimumWidth(300)
+        self.setMaximumWidth(640)
+        self.resize(380, 700)
 
-        window_layout = QVBoxLayout(self)
-        window_layout.setContentsMargins(14, 14, 14, 14)
+        root_layout = QHBoxLayout(self)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
 
-        self.card = QWidget()
-        self.card.setObjectName("widgetCard")
-        card_layout = QVBoxLayout(self.card)
-        card_layout.setContentsMargins(18, 16, 18, 18)
-        card_layout.setSpacing(14)
-        window_layout.addWidget(self.card)
+        self.resize_grip = ResizeGrip(self)
+        self.resize_grip.width_requested.connect(self.width_requested)
+        root_layout.addWidget(self.resize_grip)
 
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(24)
-        shadow.setOffset(0, 4)
-        shadow.setColor(Qt.GlobalColor.black)
-        self.card.setGraphicsEffect(shadow)
+        content = QWidget()
+        content.setObjectName("panelContent")
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(16, 14, 16, 16)
+        content_layout.setSpacing(14)
+        root_layout.addWidget(content, 1)
 
         self.header = Header()
-        self.command_input = CommandInput()
-        self.task_controls = TaskControls()
+        self.welcome_label = QLabel(
+            "What can I help you with?\n\n"
+            "Submit a command to start a simulated task."
+        )
+        self.welcome_label.setObjectName("welcomeMessage")
+        self.welcome_label.setWordWrap(True)
+        self.welcome_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
         self.execution_monitor = ExecutionMonitor()
-        card_layout.addWidget(self.header)
-        card_layout.addWidget(self.command_input)
-        card_layout.addWidget(self.task_controls)
-        card_layout.addWidget(self.execution_monitor, 1)
+        self.task_controls = TaskControls()
+        self.command_input = CommandInput()
+        content_layout.addWidget(self.header)
+        content_layout.addWidget(self.welcome_label)
+        content_layout.addWidget(self.execution_monitor, 1)
+        content_layout.addWidget(self.task_controls)
+        content_layout.addWidget(self.command_input)
 
         self._connect_signals()
         self._apply_theme()
         self._refresh_controls()
 
-    def _apply_window_flags(self) -> None:
-        flags = Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
+    def _window_flags(self) -> Qt.WindowType:
+        flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
         if self._always_on_top:
             flags |= Qt.WindowType.WindowStaysOnTopHint
-        self.setWindowFlags(flags)
+        return flags
 
     def _connect_signals(self) -> None:
         self.command_input.command_submitted.connect(self._start_task)
@@ -101,16 +119,22 @@ class SidekickWidget(QWidget):
         )
 
         self.header.settings_clicked.connect(self._show_settings)
-        self.header.minimize_clicked.connect(self.showMinimized)
-        self.header.close_clicked.connect(self.close)
+        self.header.new_task_clicked.connect(self._new_task)
+        self.header.hide_clicked.connect(self.hide_requested)
 
     def _start_task(self, command: str) -> None:
         try:
             self._controller.start_task(command)
+            self.welcome_label.hide()
         except (RuntimeError, ValueError) as error:
             message = str(error)
             self.execution_monitor.append_log(f"ERROR: {message}")
             self.execution_monitor.show_error(message)
+
+    def _new_task(self) -> None:
+        if self._controller.can_start:
+            self.command_input.editor.clear()
+            self.command_input.editor.setFocus()
 
     def _run_pause(self) -> None:
         self._run_controller_action(self._controller.pause_task)
@@ -134,6 +158,9 @@ class SidekickWidget(QWidget):
         self.header.set_status(
             state, self._controller.cancellation_requested
         )
+        self.welcome_label.setVisible(
+            state is TaskState.IDLE and not self._controller.task_description
+        )
         self._refresh_controls()
 
     def _on_cancellation_changed(self, cancelling: bool) -> None:
@@ -149,69 +176,86 @@ class SidekickWidget(QWidget):
         )
         self.command_input.set_enabled(self._controller.can_start)
 
+    @Slot(str)
+    def append_system_log(self, message: str) -> None:
+        """Append platform service messages from the Qt application thread."""
+        self.execution_monitor.append_log(message)
+
     def _show_settings(self) -> None:
         menu = QMenu(self)
+        shortcut_action = QAction(
+            f"Toggle panel: {self._global_shortcut}", menu
+        )
+        shortcut_action.setEnabled(False)
+        menu.addAction(shortcut_action)
+        menu.addSeparator()
+
         always_on_top_action = QAction("Always on top", menu)
         always_on_top_action.setCheckable(True)
         always_on_top_action.setChecked(self._always_on_top)
         always_on_top_action.toggled.connect(self._set_always_on_top)
         menu.addAction(always_on_top_action)
-        menu.exec(self.header.settings_button.mapToGlobal(
-            self.header.settings_button.rect().bottomLeft()
-        ))
+        menu.addAction("Quit Sidekick", QApplication.quit)
+        menu.exec(
+            self.header.settings_button.mapToGlobal(
+                self.header.settings_button.rect().bottomLeft()
+            )
+        )
 
     def _set_always_on_top(self, enabled: bool) -> None:
-        was_visible = self.isVisible()
         self._always_on_top = enabled
-        try:
-            self._apply_window_flags()
-            if was_visible:
-                self.show()
-        except RuntimeError as error:
-            self._always_on_top = not enabled
-            self.execution_monitor.append_log(
-                f"ERROR: Could not update window behavior: {error}"
-            )
+        was_visible = self.isVisible()
+        self.setWindowFlags(self._window_flags())
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        if was_visible:
+            self.show()
+            self.width_requested.emit(self.width())
 
     def _apply_theme(self) -> None:
         self.setStyleSheet(
             """
             QWidget#sidekickWindow {
-                background: transparent;
-                color: #e8edf5;
+                background-color: #17191c;
+                color: #e8e9eb;
                 font-size: 13px;
             }
-            QWidget#widgetCard {
-                background-color: #171c26;
-                border: 1px solid #303848;
-                border-radius: 18px;
+            QWidget#panelContent {
+                background-color: #17191c;
+                border-left: 1px solid #303338;
+            }
+            QWidget#resizeGrip {
+                background-color: #17191c;
+            }
+            QWidget#resizeGrip:hover {
+                background-color: #4a4e54;
             }
             QLabel#mascot {
-                background-color: #8d75ef;
-                border-radius: 13px;
-                color: white;
-                font-size: 16px;
+                background-color: #35393e;
+                border: 1px solid #4a4e54;
+                border-radius: 10px;
+                color: #f0f1f2;
+                font-size: 14px;
                 font-weight: 700;
-                min-width: 26px;
-                max-width: 26px;
-                min-height: 26px;
-                max-height: 26px;
+                min-width: 24px;
+                max-width: 24px;
+                min-height: 24px;
+                max-height: 24px;
             }
             QLabel#appTitle {
-                color: #f3f5fa;
+                color: #f2f3f4;
                 font-size: 15px;
                 font-weight: 650;
             }
             QLabel#demoBadge {
-                background-color: #342b4c;
-                border-radius: 7px;
-                color: #c4b8ff;
+                background-color: #2b2e32;
+                border-radius: 6px;
+                color: #b7bbc0;
                 font-size: 9px;
                 font-weight: 700;
                 padding: 3px 6px;
             }
             QLabel#headerStatus, QLabel#monitorStatus {
-                color: #aeb8ca;
+                color: #a6abb2;
                 font-size: 11px;
             }
             QLabel#statusDot {
@@ -223,110 +267,107 @@ class SidekickWidget(QWidget):
             QToolButton {
                 background: transparent;
                 border: 1px solid transparent;
-                border-radius: 7px;
-                color: #aeb8ca;
-                min-width: 26px;
-                min-height: 26px;
+                border-radius: 6px;
+                color: #b7bbc0;
+                min-width: 27px;
+                min-height: 27px;
             }
             QToolButton:hover {
-                background-color: #2a3241;
+                background-color: #2b2e32;
                 color: #ffffff;
             }
-            QToolButton#closeButton:hover {
-                background-color: #7f3941;
-            }
             QLabel#sectionTitle {
-                color: #d7deea;
+                color: #d7d9dc;
                 font-size: 12px;
                 font-weight: 650;
             }
+            QLabel#welcomeMessage {
+                background-color: #202327;
+                border: 1px solid #303338;
+                border-radius: 12px;
+                color: #d6d8db;
+                padding: 18px;
+            }
             QPlainTextEdit#commandEditor, QPlainTextEdit#executionLog {
-                background-color: #10151e;
-                border: 1px solid #303848;
-                border-radius: 10px;
-                color: #e8edf5;
+                background-color: #202327;
+                border: 1px solid #383c41;
+                border-radius: 9px;
+                color: #e5e6e8;
                 padding: 8px;
-                selection-background-color: #6654b5;
+                selection-background-color: #555b63;
             }
             QPlainTextEdit#commandEditor:focus {
-                border-color: #8d75ef;
+                border-color: #747a82;
             }
             QPushButton {
-                background-color: #252d3b;
-                border: 1px solid #384356;
-                border-radius: 9px;
-                color: #e3e9f2;
-                min-height: 34px;
+                background-color: #292c30;
+                border: 1px solid #42464c;
+                border-radius: 8px;
+                color: #e0e1e3;
+                min-height: 33px;
                 padding: 0 10px;
             }
             QPushButton:hover:enabled {
-                background-color: #303a4c;
+                background-color: #35393e;
             }
             QPushButton:disabled {
-                color: #657084;
-                background-color: #202632;
-                border-color: #2b3341;
+                color: #777c83;
+                background-color: #24272a;
+                border-color: #34373b;
             }
             QPushButton#submitButton, QPushButton#primaryButton {
-                background-color: #765ee0;
-                border-color: #8d75ef;
-                color: white;
+                background-color: #e3e4e6;
+                border-color: #e3e4e6;
+                color: #202226;
                 font-weight: 650;
             }
             QPushButton#submitButton:hover:enabled,
             QPushButton#primaryButton:hover:enabled {
-                background-color: #8873ed;
+                background-color: #ffffff;
             }
             QPushButton#dangerButton {
-                color: #f3a2a4;
+                color: #dda6a3;
             }
             QLabel#taskDescription {
-                color: #edf1f8;
+                color: #eceef0;
                 font-weight: 600;
             }
             QLabel#currentStep {
-                color: #aeb8ca;
+                color: #aeb2b8;
                 font-size: 11px;
             }
             QLabel#errorMessage {
-                color: #ff9299;
+                color: #e1a09d;
                 font-size: 11px;
             }
             QProgressBar#taskProgress {
-                background-color: #262e3b;
+                background-color: #303338;
                 border: none;
                 border-radius: 4px;
-                color: #e8edf5;
-                height: 8px;
+                color: #e8e9eb;
+                height: 7px;
                 text-align: center;
             }
             QProgressBar#taskProgress::chunk {
-                background-color: #8d75ef;
+                background-color: #aeb3ba;
                 border-radius: 4px;
             }
             QPlainTextEdit#executionLog {
-                color: #abb7ca;
+                color: #b8bdc4;
                 font-family: monospace;
                 font-size: 10px;
             }
             QMenu {
-                background-color: #202632;
-                border: 1px solid #384356;
-                color: #e8edf5;
+                background-color: #24272a;
+                border: 1px solid #42464c;
+                color: #e8e9eb;
                 padding: 4px;
             }
             QMenu::item {
                 padding: 6px 24px 6px 8px;
             }
             QMenu::item:selected {
-                background-color: #303a4c;
+                background-color: #35393e;
             }
             """
         )
-
-    def closeEvent(self, event: QCloseEvent) -> None:
-        """Stop cooperative work before allowing the application to close."""
-        if not self._controller.shutdown():
-            event.ignore()
-            return
-        event.accept()
