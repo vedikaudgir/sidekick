@@ -8,10 +8,10 @@ succeed. It is not intended to be a thin LLM wrapper or a macro recorder.
 
 ## Project status
 
-This repository currently contains the initial project foundation only:
-Python package structure, configuration loading, a minimal command-line
-entry point, and foundational tests. No machine-learning models, computer
-control, or background observation have been implemented.
+The first interface milestone adds a floating desktop widget, task lifecycle
+management, and an explicitly simulated execution backend. The demo backend
+does not control applications or devices. No machine-learning models,
+computer-control engine, or background observation have been implemented.
 
 ## Architecture
 
@@ -65,8 +65,10 @@ such files.
 
 ## Setup
 
-Python 3.12 or newer is required. On macOS, create and activate a virtual
-environment from the project root:
+Python 3.12 or newer and PySide6 are required. On macOS or Windows, create
+and activate a virtual environment from the project root.
+
+macOS:
 
 ```bash
 python3.12 -m venv .venv
@@ -74,19 +76,30 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-The foundation has no third-party runtime dependencies. Add dependencies to
-`requirements.txt` only when implementing a feature that needs them.
+Windows PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+The `always_on_top` setting can be changed in `configs/default.toml` or from
+the widget's settings menu.
 
 ## Run and test
 
-Run the minimal application:
+Launch the desktop widget:
 
 ```bash
 python -m sidekick
 ```
 
-Run the standard-library test suite:
+Run the test suite:
 
 ```bash
 python -m unittest discover -s tests
 ```
+
+Tests that create widgets use Qt's offscreen platform when no display is
+available.

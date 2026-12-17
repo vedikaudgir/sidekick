@@ -16,6 +16,7 @@ class Settings:
 
     project_name: str
     random_seed: int
+    always_on_top: bool = True
 
 
 def load_settings(config_path: Path | None = None) -> Settings:
@@ -26,14 +27,24 @@ def load_settings(config_path: Path | None = None) -> Settings:
 
     project = config.get("project")
     development = config.get("development")
+    interface = config.get("interface", {})
     if not isinstance(project, dict) or not isinstance(development, dict):
         raise ValueError("Configuration must define [project] and [development].")
+    if not isinstance(interface, dict):
+        raise ValueError("Configuration [interface] must be a table.")
 
     project_name = project.get("name")
     random_seed = development.get("random_seed")
+    always_on_top = interface.get("always_on_top", True)
     if not isinstance(project_name, str) or not project_name.strip():
         raise ValueError("Configuration project.name must be a non-empty string.")
     if type(random_seed) is not int:
         raise ValueError("Configuration development.random_seed must be an integer.")
+    if type(always_on_top) is not bool:
+        raise ValueError("Configuration interface.always_on_top must be a boolean.")
 
-    return Settings(project_name=project_name, random_seed=random_seed)
+    return Settings(
+        project_name=project_name,
+        random_seed=random_seed,
+        always_on_top=always_on_top,
+    )

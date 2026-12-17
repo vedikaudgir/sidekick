@@ -20,6 +20,9 @@ class ProjectFoundationTests(unittest.TestCase):
             "sidekick.learning",
             "sidekick.monitoring",
             "sidekick.interface",
+            "sidekick.interface.components",
+            "sidekick.execution.controller",
+            "sidekick.execution.demo_executor",
         )
         for package_name in package_names:
             with self.subTest(package=package_name):

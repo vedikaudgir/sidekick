@@ -1,1 +1,1 @@
-"""User interface components."""
+"""Desktop widget and user interface components."""
