@@ -7,7 +7,7 @@ from sidekick.execution.task_state import TaskState
 
 
 class TaskControls(QWidget):
-    """Buttons whose availability follows the task lifecycle."""
+    """Show only the task controls relevant to the current state."""
 
     run_requested = Signal()
     pause_requested = Signal()
@@ -20,7 +20,7 @@ class TaskControls(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
 
-        self.run_button = self._button("Run Task", "runButton")
+        self.run_button = self._button("Run task", "runButton")
         self.pause_button = self._button("Pause", "pauseButton")
         self.resume_button = self._button("Resume", "resumeButton")
         self.abort_button = self._button("Abort", "abortButton")
@@ -58,13 +58,17 @@ class TaskControls(QWidget):
         can_start: bool,
         has_command: bool,
     ) -> None:
-        """Update enabled buttons for the current task state."""
+        """Update button visibility and enabled state."""
         active = state in {TaskState.RUNNING, TaskState.PAUSED}
-        self.run_button.setEnabled(can_start and not active and has_command)
+        self.run_button.setVisible(not active)
+        self.run_button.setEnabled(can_start and has_command)
+        self.pause_button.setVisible(state is TaskState.RUNNING)
         self.pause_button.setEnabled(
             state is TaskState.RUNNING and not self._cancelling
         )
+        self.resume_button.setVisible(state is TaskState.PAUSED)
         self.resume_button.setEnabled(
             state is TaskState.PAUSED and not self._cancelling
         )
+        self.abort_button.setVisible(active)
         self.abort_button.setEnabled(active and not self._cancelling)

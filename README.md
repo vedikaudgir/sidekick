@@ -8,10 +8,11 @@ succeed. It is not intended to be a thin LLM wrapper or a macro recorder.
 
 ## Project status
 
-The first interface milestone adds a floating desktop widget, task lifecycle
-management, and an explicitly simulated execution backend. The demo backend
-does not control applications or devices. No machine-learning models,
-computer-control engine, or background observation have been implemented.
+The interface is a right-side, full-height assistant panel with an edge handle,
+a configurable global shortcut, and an explicitly simulated execution
+backend. The demo backend does not control applications or devices. No
+machine-learning models, computer-control engine, or background observation
+have been implemented.
 
 ## Architecture
 
@@ -49,8 +50,8 @@ components.
    followed by keyboard, mouse, and carefully scoped visual interaction.
 6. **Verification and learning:** verify preconditions and outcomes, record
    execution trajectories with permission, and evaluate learning approaches.
-7. **Desktop application:** build the PySide6 interface for input, progress,
-   logs, monitoring, and cancellation.
+7. **Desktop application:** continue building the PySide6 interface for input,
+   progress, logs, monitoring, and cancellation.
 
 Development should proceed one phase at a time; future dependencies will be
 added only when their components are introduced.
@@ -84,8 +85,21 @@ py -3.12 -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-The `always_on_top` setting can be changed in `configs/default.toml` or from
-the widget's settings menu.
+Configure `always_on_top` and `global_shortcut` in
+`configs/default.toml`. The default shortcut is `ctrl+shift+space`. The
+global shortcut is registered through `pynput`; macOS may require granting
+Sidekick accessibility permission in System Settings > Privacy & Security >
+Accessibility, then restarting Sidekick.
+
+The panel uses Qt screen work areas, which normally exclude the macOS menu bar
+and Dock or the Windows taskbar. It is an always-on-top utility window, not a
+native reserved desktop sidebar. macOS Spaces behavior can vary with the
+window manager and is not guaranteed. The global shortcut can be unavailable
+if the operating system denies input access; Sidekick reports registration
+failures in its execution log. The `pynput` listener does not reserve a
+shortcut exclusively, so another application may also respond to the same
+key combination. Windows/macOS global keyboard listener behavior still needs
+interactive testing on those operating systems.
 
 ## Run and test
 

@@ -17,6 +17,7 @@ class Settings:
     project_name: str
     random_seed: int
     always_on_top: bool = True
+    global_shortcut: str = "ctrl+shift+space"
 
 
 def load_settings(config_path: Path | None = None) -> Settings:
@@ -36,15 +37,21 @@ def load_settings(config_path: Path | None = None) -> Settings:
     project_name = project.get("name")
     random_seed = development.get("random_seed")
     always_on_top = interface.get("always_on_top", True)
+    global_shortcut = interface.get("global_shortcut", "ctrl+shift+space")
     if not isinstance(project_name, str) or not project_name.strip():
         raise ValueError("Configuration project.name must be a non-empty string.")
     if type(random_seed) is not int:
         raise ValueError("Configuration development.random_seed must be an integer.")
     if type(always_on_top) is not bool:
         raise ValueError("Configuration interface.always_on_top must be a boolean.")
+    if not isinstance(global_shortcut, str) or not global_shortcut.strip():
+        raise ValueError(
+            "Configuration interface.global_shortcut must be a non-empty string."
+        )
 
     return Settings(
         project_name=project_name,
         random_seed=random_seed,
         always_on_top=always_on_top,
+        global_shortcut=global_shortcut.strip(),
     )

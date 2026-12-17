@@ -1,47 +1,38 @@
-"""Widget title bar and window controls."""
+"""Sidebar header with task and visibility controls."""
 
-from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QToolButton, QWidget
 
 from sidekick.execution.task_state import TaskState
 
 
 class Header(QWidget):
-    """Compact title bar with status and native window actions."""
+    """Compact identity and action bar for the assistant panel."""
 
     settings_clicked = Signal()
-    minimize_clicked = Signal()
-    close_clicked = Signal()
+    new_task_clicked = Signal()
+    hide_clicked = Signal()
 
     def __init__(self) -> None:
         super().__init__()
-        self._drag_offset: QPoint | None = None
         self.setObjectName("header")
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(9)
+        layout.setSpacing(8)
 
         mascot = QLabel("S")
         mascot.setObjectName("mascot")
         mascot.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        mascot.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-
         title = QLabel("Sidekick")
         title.setObjectName("appTitle")
-        title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-
         demo_badge = QLabel("DEMO")
         demo_badge.setObjectName("demoBadge")
-        demo_badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
         self._status_dot = QLabel()
         self._status_dot.setObjectName("statusDot")
         self._status_text = QLabel(TaskState.IDLE.value)
         self._status_text.setObjectName("headerStatus")
-        for label in (self._status_dot, self._status_text):
-            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
         layout.addWidget(mascot)
         layout.addWidget(title)
@@ -49,18 +40,17 @@ class Header(QWidget):
         layout.addStretch(1)
         layout.addWidget(self._status_dot)
         layout.addWidget(self._status_text)
-        layout.addSpacing(6)
 
+        self.new_task_button = self._button("+", "New task", "newTaskButton")
         self.settings_button = self._button("...", "Settings", "settingsButton")
-        self.minimize_button = self._button("-", "Minimize", "minimizeButton")
-        self.close_button = self._button("x", "Close", "closeButton")
+        self.hide_button = self._button("›", "Hide panel", "hideButton")
+        layout.addWidget(self.new_task_button)
         layout.addWidget(self.settings_button)
-        layout.addWidget(self.minimize_button)
-        layout.addWidget(self.close_button)
+        layout.addWidget(self.hide_button)
 
+        self.new_task_button.clicked.connect(self.new_task_clicked)
         self.settings_button.clicked.connect(self.settings_clicked)
-        self.minimize_button.clicked.connect(self.minimize_clicked)
-        self.close_button.clicked.connect(self.close_clicked)
+        self.hide_button.clicked.connect(self.hide_clicked)
         self.set_status(TaskState.IDLE)
 
     @staticmethod
@@ -77,47 +67,21 @@ class Header(QWidget):
         state: TaskState,
         cancellation_requested: bool = False,
     ) -> None:
-        """Update the title-bar status text and its color."""
+        """Update the status label and its neutral state color."""
         if cancellation_requested:
             text = "Cancelling..."
-            color = "#e7a94b"
+            color = "#c8a978"
         else:
             text = state.value
             color = {
-                TaskState.IDLE: "#8692a7",
-                TaskState.RUNNING: "#65a9ff",
-                TaskState.PAUSED: "#e7a94b",
-                TaskState.ABORTED: "#e78b65",
-                TaskState.COMPLETED: "#61c995",
-                TaskState.FAILED: "#ef7078",
+                TaskState.IDLE: "#858c96",
+                TaskState.RUNNING: "#aeb8c4",
+                TaskState.PAUSED: "#c8a978",
+                TaskState.ABORTED: "#c98c82",
+                TaskState.COMPLETED: "#8eae99",
+                TaskState.FAILED: "#d68d8d",
             }[state]
         self._status_text.setText(text)
         self._status_dot.setStyleSheet(
             f"background-color: {color}; border-radius: 4px;"
         )
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._drag_offset = (
-                event.globalPosition().toPoint()
-                - self.window().frameGeometry().topLeft()
-            )
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        if (
-            self._drag_offset is not None
-            and event.buttons() & Qt.MouseButton.LeftButton
-        ):
-            self.window().move(
-                event.globalPosition().toPoint() - self._drag_offset
-            )
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        self._drag_offset = None
-        super().mouseReleaseEvent(event)
