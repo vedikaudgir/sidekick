@@ -3,3 +3,6 @@ name = "Sidekick"
 
 [development]
 random_seed = 42
+
+[interface]
+always_on_top = true
